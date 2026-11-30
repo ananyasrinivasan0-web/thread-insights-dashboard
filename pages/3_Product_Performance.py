@@ -15,7 +15,7 @@ with a:
     st.plotly_chart(chart_theme(fig,350),use_container_width=True)
 with b:
     section("Satisfaction benchmark","Average rating by department. The scale is fixed from 1 to 5.","QUALITY SIGNAL")
-    fig=go.Figure(go.Bar(x=dep.sort_values("avg")["avg"],y=dep.sort_values("avg")["Department Name_Display"],orientation="h",marker=dict(colors=dep.sort_values("avg")["avg"],colorscale=[[0,"#732553"],[.5,"#85A3B2"],[1,"#FF5C8D"]],cmin=3.5,cmax=4.5),text=dep.sort_values("avg")["avg"].map(lambda x:f"{x:.2f}"),textposition="outside"))
+    fig=go.Figure(go.Bar(x=dep.sort_values("avg")["avg"],y=dep.sort_values("avg")["Department Name_Display"],orientation="h",marker=dict(color=dep.sort_values("avg")["avg"],colorscale=[[0,"#732553"],[.5,"#85A3B2"],[1,"#FF5C8D"]],cmin=3.5,cmax=4.5),text=dep.sort_values("avg")["avg"].map(lambda x:f"{x:.2f}"),textposition="outside"))
     fig.update_xaxes(range=[1,5],title="Average star rating"); fig.update_yaxes(title="")
     st.plotly_chart(chart_theme(fig,350),use_container_width=True)
 st.markdown("")
