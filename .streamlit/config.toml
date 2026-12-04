@@ -1,7 +1,45 @@
+[server]
+enableStaticServing = true
+
+[client]
+toolbarMode = "minimal"
+
+[browser]
+gatherUsageStats = false
+
 [theme]
 base = "dark"
-primaryColor = "#FF5C8D"
+primaryColor = "#E8497C"
 backgroundColor = "#142030"
-secondaryBackgroundColor = "#1E3442"
+secondaryBackgroundColor = "#1B2B3A"
 textColor = "#E9D8C8"
-font = "sans serif"
+linkColor = "#FF9DBB"
+grayColor = "#9FB4C1"
+grayBackgroundColor = "#223647"
+grayTextColor = "#C3D2DB"
+linkUnderline = false
+borderColor = "#2E4659"
+dataframeHeaderBackgroundColor = "#223647"
+showWidgetBorder = true
+baseRadius = "0.5rem"
+font = "DM Sans, sans-serif"
+headingFont = "Manrope, sans-serif"
+headingFontSizes = ["2rem", "1.3rem", "1.1rem"]
+headingFontWeights = [800, 700, 700]
+metricValueFontSize = "1.75rem"
+metricValueFontWeight = 700
+
+[[theme.fontFaces]]
+family = "DM Sans"
+url = "app/static/dm-sans-latin-wght-normal.woff2"
+weight = "100 1000"
+
+[[theme.fontFaces]]
+family = "Manrope"
+url = "app/static/manrope-latin-wght-normal.woff2"
+weight = "200 800"
+
+[theme.sidebar]
+backgroundColor = "#101A27"
+secondaryBackgroundColor = "#1B2B3A"
+borderColor = "#2E4659"

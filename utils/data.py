@@ -1,65 +1,67 @@
-import streamlit as st
+"""Load the review file and prepare it once per server process."""
+from pathlib import Path
+
 import pandas as pd
-import numpy as np
+import streamlit as st
 
-DATA_PATH = "data/clothing_reviews.csv"
-AGE_ORDER = ["Under 25","25–34","35–44","45–54","55–64","65+","Not stated"]
+from utils.signals import SIGNALS, find_signals, normalise, says_true_to_size
 
-@st.cache_data(show_spinner="Preparing customer review data…")
-def load_data():
-    df = pd.read_csv(DATA_PATH)
-    df.columns = [c.strip() for c in df.columns]
-    df = df.drop(columns=["Unnamed: 0"], errors="ignore")
-    required = ["Clothing ID","Age","Title","Review Text","Rating","Recommended IND",
-                "Positive Feedback Count","Division Name","Department Name","Class Name"]
-    missing = [c for c in required if c not in df.columns]
+DATA_PATH = Path(__file__).resolve().parent.parent / "data" / "clothing_reviews.csv"
+
+AGE_BINS = [0, 24, 34, 44, 54, 64, 200]
+AGE_LABELS = ["18–24", "25–34", "35–44", "45–54", "55–64", "65+"]
+UNKNOWN = "Not stated"
+
+COLUMNS = {
+    "Clothing ID": "product_id",
+    "Age": "age",
+    "Title": "title",
+    "Review Text": "text",
+    "Rating": "rating",
+    "Recommended IND": "recommended",
+    "Positive Feedback Count": "helpful",
+    "Division Name": "division",
+    "Department Name": "department",
+    "Class Name": "product_class",
+}
+
+SIGNAL_COLUMNS = [f"sig_{key}" for key in SIGNALS]
+
+
+def prepare(raw: pd.DataFrame) -> pd.DataFrame:
+    raw = raw.rename(columns=lambda c: c.strip())
+    missing = [c for c in COLUMNS if c not in raw.columns]
     if missing:
         raise ValueError("Dataset is missing expected columns: " + ", ".join(missing))
-    for c in ["Age","Rating","Recommended IND","Positive Feedback Count","Clothing ID"]:
-        df[c] = pd.to_numeric(df[c], errors="coerce")
-    for c in ["Title","Review Text","Division Name","Department Name","Class Name"]:
-        df[c] = df[c].fillna("").astype(str).str.strip()
-    df["Age"] = df["Age"].where(df["Age"].between(1,110))
-    df["Rating"] = df["Rating"].where(df["Rating"].between(1,5))
-    df["Recommended IND"] = df["Recommended IND"].where(df["Recommended IND"].isin([0,1]))
-    df["Positive Feedback Count"] = df["Positive Feedback Count"].clip(lower=0).fillna(0)
-    df["Age Group"] = pd.cut(df["Age"], bins=[0,24,34,44,54,64,120],
-        labels=AGE_ORDER[:-1], include_lowest=True).astype("object")
-    df["Age Group"] = df["Age Group"].where(df["Age Group"].notna(), "Not stated")
-    df["Rating Sentiment"] = np.select([df["Rating"].le(2),df["Rating"].eq(3),df["Rating"].ge(4)],
-        ["Negative","Neutral","Positive"], default="Unrated")
-    df["Review Text Clean"] = (df["Title"] + " " + df["Review Text"]).str.lower()
-    df["Review Text Clean"] = df["Review Text Clean"].str.replace(r"[^a-z\s']", " ", regex=True).str.replace(r"\s+"," ",regex=True).str.strip()
-    for c in ["Division Name","Department Name","Class Name"]:
-        df[c+"_Display"] = df[c].replace("", "Not stated")
+
+    df = raw[list(COLUMNS)].rename(columns=COLUMNS)
+    for column in ["product_id", "age", "rating", "recommended", "helpful"]:
+        df[column] = pd.to_numeric(df[column], errors="coerce")
+    usable = df["rating"].between(1, 5) & df["recommended"].isin([0, 1]) & df["product_id"].notna()
+    df = df[usable].reset_index(drop=True)
+    df["helpful"] = df["helpful"].fillna(0).clip(lower=0)
+    for column in ["product_id", "rating", "recommended", "helpful"]:
+        df[column] = df[column].astype(int)
+
+    for column in ["title", "text"]:
+        df[column] = df[column].fillna("").astype(str).str.strip()
+    for column in ["division", "department", "product_class"]:
+        df[column] = df[column].fillna("").astype(str).str.strip().replace("", UNKNOWN)
+    df["division"] = df["division"].replace("Initmates", "Intimates")  # typo in the source file
+
+    df["age_band"] = pd.cut(df["age"], bins=AGE_BINS, labels=AGE_LABELS)
+
+    full_text = [normalise(f"{title}. {text}" if title else text) for title, text in zip(df["title"], df["text"])]
+    found = [find_signals(t) for t in full_text]
+    for key in SIGNALS:
+        df[f"sig_{key}"] = [key in f for f in found]
+    df["has_text"] = [bool(t) for t in full_text]
+    df["has_problem"] = [bool(f) for f in found]
+    df["true_to_size"] = [says_true_to_size(t) for t in full_text]
+    df["low"] = df["rating"] <= 2
     return df
 
-def filter_data(df):
-    st.sidebar.markdown("## Refine the analysis")
-    st.sidebar.caption("FILTERS APPLY ACROSS ALL VIEWS")
-    divisions = sorted(df["Division Name_Display"].unique())
-    selected_div = st.sidebar.multiselect("Division", divisions, default=divisions, key="flt_div")
-    d1 = df[df["Division Name_Display"].isin(selected_div)]
-    departments = sorted(d1["Department Name_Display"].unique())
-    selected_dep = st.sidebar.multiselect("Department", departments, default=departments, key="flt_dep")
-    d2 = d1[d1["Department Name_Display"].isin(selected_dep)]
-    classes = sorted(d2["Class Name_Display"].unique())
-    selected_cls = st.sidebar.multiselect("Product class", classes, default=classes, key="flt_cls")
-    ages = AGE_ORDER
-    selected_age = st.sidebar.multiselect("Customer age", ages, default=ages, key="flt_age")
-    ratings = st.sidebar.multiselect("Star rating", [1,2,3,4,5], default=[1,2,3,4,5], key="flt_rating")
-    rec = st.sidebar.selectbox("Recommendation", ["All responses","Recommended","Not recommended"], key="flt_rec")
-    out = d2[
-        d2["Class Name_Display"].isin(selected_cls)
-        & d2["Age Group"].isin(selected_age)
-        & (d2["Rating"].isna() | d2["Rating"].isin(ratings))
-    ]
-    if rec == "Recommended": out = out[out["Recommended IND"] == 1]
-    elif rec == "Not recommended": out = out[out["Recommended IND"] == 0]
-    st.sidebar.markdown("---")
-    st.sidebar.markdown(f'<div class="filter-count"><b>{len(out):,}</b><span>reviews in current view</span></div>', unsafe_allow_html=True)
-    if st.sidebar.button("↺  Reset all filters", use_container_width=True):
-        for k in ["flt_div","flt_dep","flt_cls","flt_age","flt_rating","flt_rec"]:
-            st.session_state.pop(k, None)
-        st.rerun()
-    return out
+
+@st.cache_data(show_spinner="Reading and tagging the reviews (first visit only)…")
+def load_reviews() -> pd.DataFrame:
+    return prepare(pd.read_csv(DATA_PATH))
